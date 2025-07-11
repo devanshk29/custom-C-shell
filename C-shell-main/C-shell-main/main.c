@@ -5,63 +5,9 @@ char my_home_dir[4097];
 char previous_dir[4097];
 char current_add_1011[4097];
 char address_of_event_storage[45464];
-struct proc1 arr1555[800000];
-
-void child_data()
-{
-
-    int status;
-    pid_t pid;
-
-    
-    for (int i = 0; i < 800000; i++)
-    {
-        int status;
-        pid_t result;
-        pid_t pid = i;
-        if (arr1555[pid].over==100)
-        {
-            result = waitpid(pid, &status, WNOHANG);
-            if ((result==0))
-            {
-                arr1555[pid].over = 100;
-                continue;
-            }
-            if (result == -1)
-            {
-                arr1555[pid].over = 0;
-                continue;
-            }
-            else
-            {
-                arr1555[pid].over = 0;
-                if (WIFEXITED(status))
-                {
-                    if (WEXITSTATUS(status) == 0)
-                    {
-                        printf("%s with (%d) ended sucessfully\n", arr1555[pid].name, arr1555[pid].pid);
-                    }
-                    else
-                    {
-                        printf("%s with (%d) did not end sucessfully\n", arr1555[pid].name, arr1555[pid].pid);
-                    }
-                }
-                else if (WIFSIGNALED(status))
-                {
-                    printf("%s with (%d) was terminated by a signal\n", arr1555[pid].name, arr1555[pid].pid);
-                }
-            }
-        }
-    }
-}
-
 int main()
 {
-    for (int i = 0; i < 800000; i++)
-    {
-        /* code */
-        arr1555[i].over = 0;
-    }
+    init_shell_signals();
 
     getcwd(my_home_dir, sizeof(my_home_dir));
     char events_storage[] = "/events_data.txt";
@@ -80,15 +26,28 @@ int main()
         if (to_print_prompt == 1)
         {
             
-            child_data();
+            jobs_reap();
             prompt(to_print_forground, previous_foreground);
             if (to_print_forground > 0)
             {
                 to_print_forground = 0;
             }
             // printf("%d ", current_number_of_loop43);
-            fgets(input_initial, 4096, stdin);
-            // printf("curr number of loop %d\n", current_number_of_loop);
+            fflush(stdout);
+            if (fgets(input_initial, 4096, stdin) == NULL)
+            {
+                if (ferror(stdin) && errno == EINTR)
+                {
+                    /* Ctrl-C / Ctrl-Z at the prompt: just show a fresh prompt */
+                    clearerr(stdin);
+                    free(input_initial);
+                    continue;
+                }
+                /* Ctrl-D (end of input): clean up and leave */
+                printf("\n");
+                jobs_kill_all();
+                exit(0);
+            }
             // prompt();
         }
         else
@@ -249,6 +208,25 @@ int main()
             char spec7[] = "proclore";
             char spec8[] = "seek";
             if (command == NULL)
+            {
+                continue;
+            }
+
+            /* Pipes and I/O redirection (built-ins included) go through the executor */
+            if (needs_executor(input))
+            {
+                int t = execute_line(input, is_it_bg);
+                if (t > 2)
+                {
+                    printf("Time taken :%d seconds\n", t);
+                    to_print_forground = t;
+                    previous_foreground = strdup(command);
+                }
+                continue;
+            }
+
+            /* activities, fg, bg, ping */
+            if (is_job_builtin(command) && run_job_builtin(input))
             {
                 continue;
             }
@@ -437,8 +415,7 @@ int main()
                     {
                         break;
                     }
-                    id_of_process = id_of_process * 10;
-                    id_of_process = id_of_process + (command[0] - '0');
+                    id_of_process = atoi(command);
                 }
                 // printf("%d\n", id_of_process);
                 proclore(id_of_process);
@@ -571,163 +548,19 @@ int main()
             }
             else if (strcmp("exit", command) == 0)
             {
-                /* code */
+                jobs_kill_all();
                 exit(0);
             }
 
             else
             {
-                // successful_completion_of_event = 0;
-                int ct_of_ampersand = 0;
-                // for (int i = 0; i < strlen(struct_to_store_this.instruction_executed); i++)
-                // {
-                //     if (struct_to_store_this.instruction_executed[i] == '&')
-                //     {
-                //         ct_of_ampersand++;
-                //     }
-                // }
-                if (is_it_bg == 0)
+                /* External programs: PATH lookup, foreground/background, Ctrl-Z support */
+                int t = execute_line(input, is_it_bg);
+                if (t > 2)
                 {
-                    /* code */
-                    char *c_to_execute = (char *)malloc(sizeof(char) * (strlen(struct_to_store_this.instruction_executed) + 1));
-                    char *new = (char *)malloc(sizeof(char) * (strlen(struct_to_store_this.instruction_executed) + 1));
-                    strcpy(new, struct_to_store_this.instruction_executed);
-
-                    c_to_execute = strtok(struct_to_store_this.instruction_executed, " \t\n");
-                    int count_of_arguements = 0;
-                    while (c_to_execute != NULL)
-                    {
-
-                        count_of_arguements++;
-                        c_to_execute = strtok(NULL, " \t\n");
-                    }
-                    char **arguements = (char **)malloc(sizeof(char *) * (count_of_arguements + 1));
-                    c_to_execute = strtok(new, " \t\n");
-                    int i = 0;
-
-                    while (c_to_execute != NULL)
-                    {
-                        arguements[i] = (char *)malloc(sizeof(char) * (strlen(c_to_execute) + 1));
-                        strcpy(arguements[i], c_to_execute);
-                        // printf("%s\n", arguements[i]);
-                        i++;
-                        c_to_execute = strtok(NULL, " \t\n");
-                    }
-                    arguements[count_of_arguements] = NULL;
-
-                    const char *bin_address = "/bin/";
-                    char final_address[strlen(bin_address) + strlen(arguements[0]) + 1];
-                    snprintf(final_address, sizeof(final_address), "%s%s", bin_address, arguements[0]);
-
-                    struct timeval start, end;
-                    gettimeofday(&start, NULL);
-                    pid_t child_proc = fork();
-                    if (child_proc < 0)
-                    {
-                        printf("Error in fork\n");
-                    }
-                    else if (child_proc == 0)
-                    {
-
-                        int is_it_error = execv(final_address, arguements);
-                        if (is_it_error == -1)
-                        {
-                            // printf("Error: Invalid Command\n");
-                            // perror("Error");
-                            printf("Invalid Command\n");
-                            exit(EXIT_FAILURE);
-                        }
-                    }
-                    else
-                    {
-                        waitpid(child_proc, NULL, 0);
-                        gettimeofday(&end, NULL);
-                        double time_taken;
-                        time_taken = (end.tv_sec - start.tv_sec) * 1e6;
-                        time_taken = (time_taken + (end.tv_usec - start.tv_usec)) * 1e-6;
-                        int t = time_taken;
-                        if (t > 2)
-                        {
-                            printf("Time taken :%d seconds\n", t);
-                            to_print_forground = t;
-                            previous_foreground = (char *)malloc(sizeof(char) * (strlen(command) + 1));
-                            strcpy(previous_foreground, command);
-                        }
-                    }
-                }
-                else
-                {
-                    char *bg = (char *)malloc(sizeof(char) * (strlen(struct_to_store_this.instruction_executed) + 1));
-                    strcpy(bg, struct_to_store_this.instruction_executed);
-                    char *curr_comm = (char *)malloc(sizeof(char) * (strlen(bg) + 1));
-                    strcpy(curr_comm, bg);
-                    // int i_1 = 0;
-                    // while (curr_comm != NULL)
-                    {
-                        // i_1++;
-                        // ct_of_ampersand++;
-                        char *c_to_execute;
-                        char *new = (char *)malloc(sizeof(char) * (strlen(curr_comm) + 1));
-                        char new2[strlen(curr_comm) + 1];
-                        strcpy(new2, curr_comm);
-                        strcpy(new, curr_comm);
-                        // printf("%s\n", curr_comm);
-                        c_to_execute = strtok(new, " \t\n");
-                        int count_of_arguements = 0;
-                        // // printf("%s\n", curr_comm);
-                        while (c_to_execute != NULL)
-                        {
-                            count_of_arguements++;
-                            c_to_execute = strtok(NULL, " \t\n");
-                        }
-                        char **arguements = (char **)malloc(sizeof(char *) * (count_of_arguements + 1));
-                        c_to_execute = strtok(new2, " \t\n");
-                        int j = 0;
-                        while (c_to_execute != NULL)
-                        {
-                            arguements[j] = (char *)malloc(sizeof(char) * (strlen(c_to_execute) + 1));
-                            strcpy(arguements[j], c_to_execute);
-                            j++;
-                            c_to_execute = strtok(NULL, " \t\n");
-                        }
-                        arguements[count_of_arguements] = NULL;
-                        const char *bin_address = "/bin/";
-                        char final_address[strlen(bin_address) + strlen(arguements[0]) + 1];
-                        snprintf(final_address, sizeof(final_address), "%s%s", bin_address, arguements[0]);
-                        pid_t child_proc = fork();
-                        if (child_proc < 0)
-                        {
-                            printf("Error in fork\n");
-                        }
-                        else if (child_proc == 0)
-                        {
-                            setpgid(0, 0);
-                            int succes1 = execv(final_address, arguements);
-                            if (succes1 == -1)
-                            {
-                                //    perror("Error ");
-                                
-                                printf("Invalid command \n");
-                                exit(EXIT_FAILURE);
-                            }
-                        }
-                        else
-                        {
-                            // if (i_1 > ct_of_ampersand)
-                            // {
-                            //     waitpid(child_proc, NULL, 0);
-                            // }
-                            arr1555[child_proc].over = 0;
-                            arr1555[child_proc].pid = child_proc;
-                            arr1555[child_proc].name = (char *)malloc(sizeof(char) * (strlen(command) + 1));
-                            strcpy(arr1555[child_proc].name, command);
-                            // printf("%s\n", arr1555[child_proc].name);
-                            printf("%d\n", child_proc);
-                            // signal(SIGCHLD, child_data);
-                            arr1555[child_proc].over = 100;
-                        }
-                        // curr_comm = strtok(NULL, "&");
-                    }
+                    printf("Time taken :%d seconds\n", t);
+                    to_print_forground = t;
+                    previous_foreground = strdup(command);
                 }
             }
         }

@@ -19,6 +19,9 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <fcntl.h>
+#include <ctype.h>
+#include <termios.h>
 #include "prompt.h"
 #include "warping.h"
 #include "peeking.h"
@@ -28,6 +31,9 @@
 #include "seeking.h"
 #include "seektocount.h"
 #include "isPrefix.h"
+#include "signals.h"
+#include "jobs.h"
+#include "executor.h"
 // #include "background.h"
 
 struct proc1{
